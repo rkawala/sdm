@@ -34,11 +34,9 @@ function make_printable() {
     echo "Remember to put the carriage returns back in the hex file before decoding" >> $outfile
 }
 
+[ "$#" -ne 2 ] && usage
 keydrive=$1
-[ "$keydrive" == "" ] && usage
-
 outdir=$2
-[ "$outdir" == "" ] && usage
 
 if [ `ls -al $keydrive/*.lek | wc -l` != 1 ]; then
     errexit "There should be exactly one LEK file on the keydrive"
