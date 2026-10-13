@@ -23,7 +23,7 @@ function make_printable() {
     local outfile=$outdir/$1.txt
     local tempfile=`mktemp /tmp/XXXXXX`
 
-    echo Backup of: $1 > $outfile
+    echo Backup of: $1 dated `date` > $outfile
     newline $outfile
     objcopy -I binary -O ihex $infile $tempfile
     tr -d '' < $tempfile | sponge $tempfile
