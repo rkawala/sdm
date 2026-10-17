@@ -15,38 +15,47 @@ function usage() {
 }
 
 function newline() {
-    echo >> $1
+    echo >> "$1"
+}
+
+function write_intel_hex() {
+    local infile="$1"
+    local outfile="$2"
+    local tempfile=`mktemp /tmp/cpsXXXXXX`
+
+    objcopy -I binary -O ihex "$infile" $tempfile
+    tr -d '' < $tempfile | sponge $tempfile
+    sed --in-place 's/^://' $tempfile
+    sed --in-place 's/\(..\)/\1 /g' $tempfile
+    cat $tempfile >> "$outfile"
+    rm $tempfile
 }
 
 function make_printable() {
-    local infile=$keydrive/$1
-    local outfile=$outdir/$1.txt
-    local tempfile=`mktemp /tmp/XXXXXX`
+    local infile="$keydrive/$1"
+    local outfile="$outdir/$1.txt"
+    local kvpairsfile=`mktemp /tmp/kvXXXXXX`
 
-    echo Backup of: $1 dated `date` > $outfile
-    newline $outfile
-    objcopy -I binary -O ihex $infile $tempfile
-    tr -d '' < $tempfile | sponge $tempfile
-    cat $tempfile >> $outfile
-    newline $outfile
-    echo `md5sum $infile` >> $outfile
-    newline $outfile
-    echo "Remember to put the carriage returns back in the hex file before decoding" >> $outfile
+    jq -c --null-input --arg date $(date +%Y-%m-%d) --arg filename "$1" --arg md5sum $(md5sum $infile | awk '{print $1}') '$ARGS.named' > $kvpairsfile
+    write_intel_hex $kvpairsfile "$outfile"
+    newline "$outfile"
+    write_intel_hex "$infile" "$outfile"
+    rm $kvpairsfile
 }
 
 [ "$#" -ne 2 ] && usage
-keydrive=$1
-outdir=$2
+keydrive="$1"
+outdir="$2"
 
-if [ `ls -al $keydrive/*.lek | wc -l` != 1 ]; then
+if [ `ls -al "$keydrive"/*.lek | wc -l` != 1 ]; then
     errexit "There should be exactly one LEK file on the keydrive"
 fi
 
-rm -fr $outdir
-mkdir -p $outdir
+rm -fr "$outdir"
+mkdir -p "$outdir"
 
 make_printable restic-env.sh
 make_printable citadel-s3-user_accessKeys.csv
-make_printable `basename $keydrive/*.lek`
+make_printable `basename "$keydrive"/*.lek`
 
 exit 0
