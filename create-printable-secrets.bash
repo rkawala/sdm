@@ -2,6 +2,8 @@
 #
 # The SDM key drive has 3 secrets files that need to be restorable from paper.
 # This script creates those files
+#
+# sudo apt install jq binutils
 
 set -euo pipefail
 
@@ -38,6 +40,9 @@ function make_printable() {
 
     jq -c --null-input --arg date $(date +%Y-%m-%d) --arg filename "$1" --arg md5sum $(md5sum $infile | awk '{print $1}') '$ARGS.named' > $kvpairsfile
     write_intel_hex $kvpairsfile "$outfile"
+    newline "$outfile"
+    newline "$outfile"
+    newline "$outfile"
     newline "$outfile"
     write_intel_hex "$infile" "$outfile"
     rm $kvpairsfile
