@@ -160,8 +160,9 @@ apt-config provides some control over apt in the customized IMG
 * `confnew` &mdash; &mdash; always replace a config file without prompting
 * `confold` &mdash; &mdash; always keep old unmodified copy of a config file without prompting
 * `confdef` &mdash; prefer the default method in the package for handling config file conflicts. If no default action specified by a package, falls back to `confold` if specified
-* `nopager` &mdash; Disable use of pager in `apt` listing commands
 * `nocolor` &mdash; Disable use of color in `apt` listing commands
+* `nofancy` &mdash; Disable use of fancy graphics in `apt` listing commands
+* `nopager` &mdash; Disable use of pager in `apt` listing commands
 
 #### Examples
 
@@ -384,7 +385,13 @@ Encrypts an already-created partition. The partition must not be the rootfs, and
 * **nocreate** &mdash; Do not encrypt the partition nor make a file system on it. See Notes below.
 * **nonint** &mdash; Perform the encryption non-interactive. Requires `keyfile` or `passphrase`
 * **nopwd** &mdash; Do not add an unlock passphrase. Requires `keyfile`
-* **partname** &mdash; Partition to encrypt [/dev/sdXn, e.g., /dev/sda3]. Required. See <a href="Disk-Encryption.md#encrypting-other-partitions">Encrypting Other Partitions</a> for details.
+* **partname** &mdash; Partition to encrypt. Required. Partition must already exist. `partname` can be:
+  * The keyword `last` for the last partition on the boot disk
+  * A number `1-9`, representing partition `N` on the boot disk
+  * A partition name (`/dev/sdXn`) on any connected disk
+
+  See <a href="Disk-Encryption.md#encrypting-other-partitions">Encrypting Other Partitions</a> for details.
+
 * **passphrase** &mdash; Unlock passphrase. Must be specified if `nonint` and no keyfile provided.
 
 `cryptname`, `fstype`, and `partname` arguments are required. if `nonint` is specified, one of `keyfile` or `passphrase` is required.
@@ -444,7 +451,7 @@ These are discussed further in the above-mentioned Disk Encryption page.
 
 #### Examples
 
-* `--plugin cryptroot:"authkeys=/home/bls/.ssh/authorized_keys|ssh` Configures the rootfs for encryption and enables SSH into the initramfs with keys authorized in the named authorized_keys file.
+* `--plugin cryptroot:"authkeys=/home/bls/.ssh/authorized_keys|ssh"` Configures the rootfs for encryption and enables SSH into the initramfs with keys authorized in the named authorized_keys file.
 
 #### Notes
 
@@ -487,6 +494,22 @@ Here are a couple of examples of the `defer-command` and `defer-reboot`
 * `--plugin defer-plugin:"defer-command:sleep 30"` &mdash; Pause the defer processing for 30 seconds. This may be useful ahead of a `defer-reboot` to give you time to check the system journal output
 * `--plugin defer-plugin:defer-reboot` &mdash; Reboot the system in 5 seconds
 * `--plugin defer-plugin:defer-reboot:20`&mdash; Reboot the system in 20 seconds
+
+### desktop
+
+Install one of the 6 desktop environments available in RasPiOS/Debian 13. This should only be applied on a RasPiOS Lite IMG.
+
+#### Arguments
+
+* **desktop=*desktop-name*** &mdash; Install the specified desktop, which can be one of `cinnamon`, `gnome`, `gnome-flashback`, `kde`, `mate`, or `xfce`
+
+#### Examples
+
+* `--plugin desktop:desktop=mate` &mdash; Install the `mate` desktop environment
+
+#### Notes
+
+* `gnome` and `kde` are Wayland-based, while `cinnamon`, `gnome-flashback`, `mate`, and `xfce` are X11-based
 
 ### disables
 
@@ -577,7 +600,7 @@ Configures a Pi to be in gadget mode so it can connect via USB to a gadget mode 
 #### Examples
 
 * `--plugin gadgetmode:"static-mac=aa:bb:cc:dd:ee:ff"` &mdash; Configure simple gadget mode with a static MAC address
-* `--plugin gadgetmode:"gadget-mode=libcomposite|static-mac=fa:ce:fe:ed:00" &mdash; Configure shared gadget mode with a static MAC address
+* `--plugin gadgetmode:"gadget-mode=libcomposite|static-mac=fa:ce:fe:ed:00"` &mdash; Configure shared gadget mode with a static MAC address
 
 #### Notes
 
@@ -822,7 +845,7 @@ Use the `logwatch` plugin to install the logwatch package.
 
 #### Examples
 
-* `--plugin logwatch:"sendto=myname\<myuser@myemail.com\>|sendfrom=myhost-logwatch\<myuser@myemail.com\>"
+* `--plugin logwatch:"sendto=myname\<myuser@myemail.com\>|sendfrom=myhost-logwatch\<myuser@myemail.com\>"`
 
 ### lxde
 
@@ -840,6 +863,29 @@ Use the `lxde` plugin with `wayfire` to establish your preferred settings, such 
 
 * `--plugin lxde:"lxde-config=libfm:/path/to/libfm.conf,pcmanfm=/path/to/pcmanfm.conf,lxterminal=/path/to/lxterminal.conf"`
 * `--plugin lxde:"lhmouse|user=someuser"`
+
+### mariadb
+
+Install and perform  minimal mariadb SQL database configuration.
+
+#### Arguments
+
+* **mysql-dbadd** &mdash; Add a new database to an already-installed mariadb. The value for `mysql-dbadd` is  four fields, separated by commas: dbname,dbuser,dbpwd,remoteip. These specify
+  * **dbname** &mdash; The database name
+  * **dbuser** &mdash; The username that will have access to the database
+  * **dbpwd** &mdash; The password for the username/remoteip combination
+  * **remoteip** &mdash; The remote ip from which the user is enabled. If not specified, the default `%` is used.
+
+* **mysql-install** &mdash; Specifies that mariadb should be installed
+* **listen-all** &mdash; Listen on all network interfaces. If not specified, mariadb will only listen to the local host (127.0.0.1)
+* **mysql-root-password** &mdash; Specifies the root password for mariadb
+
+`mysql-root-password` is required. All other arguments are optional, but if neither `mysql-dbadd` or `mysql-install` is specified, `mysql-install` is assumed.
+
+#### Examples
+
+* `mariadb:mysql-install|mysql-root-password=foobar|listen-all` &mdash; Install mariadb with the specified root password and enable mariadb to listen on all network interfaces
+* `mariadb:mysql-root-password=foobar|mysql-dbadd=ghost2,ghostuser2,ghostpwd` &mdash;Add the database `ghost2` to the already-installed mariadb configuration. User `ghostuser2` with the password `ghostpwd` will have access to the database from all IP addresses.
 
 ### mkdir
 
@@ -1160,6 +1206,11 @@ The quietness plugin controls the quiet and splash settings in /boot/firmware/cm
 
 * `--plugin quietness:"consoleblank|noquiet=keep|nosplash=keep"` &mdash; Remove 'quiet' and 'splash' from cmdline.txt and do not re-enable them. Console blanking timeout set to 300 seconds (5 minutes)
 * `--plugin quietness:"consoleblank=600|noquiet|nosplash|noplymouth"` &mdash; Remove 'quiet' and 'splash' from cmdline.txt, and disable plymouth. All will be re-enabled after the First Boot. Console blanking timeout set to 600 seconds (10 minutes).
+* `--plugin quietness:"consoleblank=600|quiet|splash|plymouth"` &mdash; Make the boot as chatter-free. Console blanking timeout set to 600 seconds (10 minutes).
+
+#### Notes
+
+* With `quiet|splash|plymouth` and a graphical desktop, there will still be 4 messages from sdm-firstboot during FirstBoot only so that the reboot is understood
 
 ### raspiconfig
 
@@ -1395,9 +1446,9 @@ These configuration items affect the SSH service.
 
 #### Examples
 
-* `--plugin sshd:"enablesvc=no" &mdash; Disable the SSH service
-* `--plugin sshd:"port=22222|listen-address=192.168.16.16" &mdash; Enable the SSH service, which will listen on port 2222 and only on the IP address 192.168.16.16 (which must be an IP address on the target system)
-* `--plugin sshd:"password-authentication=no" &mdash; Disable password authentication
+* `--plugin sshd:"enablesvc=no"` &mdash; Disable the SSH service
+* `--plugin sshd:"port=22222|listen-address=192.168.16.16"` &mdash; Enable the SSH service, which will listen on port 2222 and only on the IP address 192.168.16.16 (which must be an IP address on the target system)
+* `--plugin sshd:"password-authentication=no"` &mdash; Disable password authentication
 
 ### sshhostkey
 
@@ -1872,18 +1923,18 @@ The `x11` plugin installs the core X11 packages, and optionally installs a Displ
 * **dm=*displaymanager*** &mdash; Name of display manager package. Known display managers include `lightdm`, `wdm`, and `xdm`, but this is not checked
 * **fonts=*list,of,font,packages*** &mdash; List of X11 font packages to install in addition to the default font packages (`xfonts-base,xfonts-100dpi,xfonts-75dpi,xfonts-scalable`)
 * **nodmconsole** &mdash; Do not enable the display manager on the system console
-* **noglamor** &mdash; Do not install `glamor-test`, needed on Pi5 for proper X11 operation; literally no impact on other Pis
+* **noglamor** &mdash; Do not install `gldriver-test`, needed on Pi5 for proper X11 operation; literally no impact on other Pis
 * **wm=*windowmanager*** &mdash; name of window manager package. There are many to choose from!
 
 #### Notes
 
-* If either `dm` or `wm` is not specified, `nodmconsole` will be set.
-* The x11 plugin ensures a non-graphical console mode for FirstBoot if a known display manager (`lightdm`, `wdm`, and `xdm`) is installed, and then enables graphical console (if requested), providing more visbility into the first boot process.
-* The x11 plugin does not do any special configuration for any display manager beyond delaying the graphical console to after Firstboot for `lightdm`, `wdm`, and `xdm`. Both wdm and xdm *just work*. It appears that furher `lightdm` configuration is required beyond the basic install, and is not provided by this plugin.
+* If either `dm` or `wm` is not specified, `nodmconsole` will be set
+* The x11 plugin ensures a non-graphical console mode for FirstBoot if a known display manager (`lightdm`, `wdm`, and `xdm`) is installed, and then enables graphical console (if requested), providing more visbility into the first boot process
+* The x11 plugin does not do any special configuration for any display manager beyond delaying the graphical console to after Firstboot for `lightdm`, `wdm`, and `xdm`. Both wdm and xdm *just work*. This plugin does no further configuration of `lightdm` beyond the basic install.
 
 #### Examples
 
-* `--plugin x11:"dm=xdm|wm=icewm" &mdash; Install X11 with the default set of fonts with the xdm display manager and icewm window manager.
+* `--plugin x11:"dm=xdm|wm=icewm"` &mdash; Install X11 with the default set of fonts with the xdm display manager and icewm window manager.
 
 <br>
 <form>

@@ -73,7 +73,7 @@ then
 	x11pkgs="xserver-xorg xserver-xorg-core xserver-common $gldriver x11-apps x11-xserver-utils $basefonts $dm $wm $svapps"
 	doinstalls "$x11pkgs" "X11 Install"
     fi
-    
+
     logfreespace "at end of $pfx Phase 1"
     logtoboth "* Plugin $pfx: Complete Phase 1"
 elif [ "$phase" == "post-install" ]

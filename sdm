@@ -36,6 +36,7 @@ function doexit() {
     trap "doexit" SIGINT
     [ "$icolors" == "1" ] && resetcolors xt
     docleanup
+    trap EXIT
     exit
 }
 
@@ -170,8 +171,8 @@ function sdmrunplugins () {
 	    runplugins_exit "$plugins" 0
 	    sdm_runspawncmd Phase1 run-plugin-list 1 "$plugins" || exit
 	    sdm_runspawncmd Phase1 run-plugin-list post-install "$plugins" || exit
-	    printnotes
 	fi
+	printnotes
 	resetpluginlist
     fi
 
@@ -240,7 +241,7 @@ Command Switches for --customize and --burn or as noted
  --host hostname     Hostname to write onto the storage device with --burn
  --key-file kf       Specify a key-file for certain commands
  --loadlocal args    Load WiFi Credentials from USB stick during first boot (see README)
- --logwidth N        Split log lines longer than N characters [Default: 96]
+ --logwidth N        Split log lines longer than N characters [Default: 192]
  --mcolors fg:bg:cur Set fg/bg/cursor colors when operating in --mount
  --no-expand-root    Don't expand root partition and don't let RasPiOS do it either
  --nowait-timesync   Don't wait for time to sync in sdm-firstboot
@@ -255,6 +256,7 @@ Command Switches for --customize and --burn or as noted
  --redo-customize    If image already customized, redo without prompting
  --regen-ssh-host-keys Regenerate system SSH keys at end of FirstBoot after system time sync
  --restart           20 seconds after first boot has completed restart the system
+ --run-note string   Provide a string to be entered in /etc/sdm/history
  --runonly plugins   Do no customization, ony run requested plugins
  --sdmdir /path/to/sdm Put sdm here instead of /usr/local/sdm when customizing an IMG
  --sdmprep           Install sdm into the IMG or Device but do not customize it
@@ -267,7 +269,7 @@ Command Switches for --customize and --burn or as noted
 # Initialize and Parse the command
 #
 #
-version="V15.8"
+version="V16.2"
 aptcache=""                 #IP address of apt-cacher-ng server
 aptdistupgrade=0            #1=Use apt-get dist-upgrade instead of upgrade
 aptmaint=""                 #--aptmaint switch values
@@ -300,6 +302,7 @@ domain=""                   #--domain name
 ecolors="blue:gray:red"     #fg:bg:cursor
 expandatboot=0              #1=expand rootfs at boot time (Trixie)
 expandroot=0                #1=Expand root after burning it to a device
+falign=0                    #1=Align partitions when burning by-partition
 fchroot=0                   #1=Use chroot instead of systemd-nspawn
 fcustomize=0                #True if customizing an image (either --customize or lack of burn,mount,explore)
 fbatch=0                    #1=nspawn "batch" mode (non-interactive). Do Phase1 and exit
@@ -324,7 +327,7 @@ infocmd=0                   #1=--info command
 keyfile=""                  #--key-file
 loadl10n=0                  #1=Load Localization settings from running system 
 loadlocal=""                #Non-null specifies loading wifi creds on firstboot (currently USB only)
-logwidth=96                 #Split log lines longer than this
+logwidth=192                #Split log lines longer than this
 loopdev=""                  #Name of mounted loop device
 mcolors="black:LightSalmon1:blue" #fg:bg:cursor
 myuser=""                   #Non-root user to create. Default is no non-root user created
@@ -344,6 +347,7 @@ fredact=0                   #1=redact passwords in /etc/sdm/{cparams,history}
 reboot=0                    #1=Reboot from First Boot
 rebootwait=20               #Number of seconds to wait after systemd thinks system is fully booted to reboot
 regensshkeys=0              #1=Regenerate SSH keys at end of FirstBoot
+runnote=""                  #User-provided string to add to start of history
 runonly=""                  #Keyword specified for --runonly
 drebootwait=$rebootwait     # Used to see if rebootwait should be modified on burn
 redocustomize=0             #1=Don't prompt if image already customized
@@ -361,6 +365,7 @@ vbupdopts="|plugin|plugins|sdm|" #Valid options for --bupdate
 vrunonlyopts="|plugin|plugins|"  #Valid options for --runonly
 showapt=0                   #1=Display apt output on terminal as well as logging
 xspdev=""                   #Additional dev names to check as special (add to mmcblk and nvme)
+zfsdirs="home root var srv" #Directories used in ZFS configuration
 pi1bootconf=""              #Command-line specified 1piboot.conf file to use
 custom1=""                  #For custom use
 custom2=""                  #For custom use
@@ -373,13 +378,13 @@ source $src/sdm-cparse           # Get function defs
 # Parse the command line
 #
 cmdline="$0 $*"
-longopts="help,1piboot:,aptcache:,apt-dist-upgrade,aptmaint:,apt-options:,\
+longopts="help,1piboot:,align,aptcache:,apt-dist-upgrade,aptmaint:,apt-options:,\
 autologin,b0script:,b1script:,batch,bootscripts,burn:,burnfile:,burn-plugin:,chroot,cscript:,convert-root:,convert-root-mount-options:,csrc:,\
 customize,datefmt:,ddextend,ddsw:,debug:,directory,domain:,ecolors:,encrypted,explore,expand-at-boot,expand-root,extend,\
 extract-log:,extract-logs:,extract-script:,gpt,groups:,host:,hostname:,info,keyfile:,loadlocal:,logwidth:,\
 mcolors:,mount,no-expand-root,norestart,noreboot,nowait-timesync,nspawnsw:,oklive,os:,plugin-debug,\
 plugin:,plugins:,poptions:,ppart,reboot:,redact,redo-customize,\
-regen-ssh-host-keys,restart,runonly:,sdmdir:,sdmprep,showapt,shrink,\
+regen-ssh-host-keys,restart,run-note:,runonly:,sdmdir:,sdmprep,showapt,shrink,\
 bupdate:,xmb:,custom1:,custom2:,custom3:,custom4:,version"
 
 case "$1" in
@@ -424,6 +429,7 @@ do
     case "${1,,}" in
 	# 'shift 2' if switch has argument, else 'shift 1'
 	--1piboot)     pi1bootconf=$2; shift 2 ;;
+	--align)       falign=1      ; shift 1 ;;
 	--aptcache)    aptcache=$2   ; shift 2 ;;
 	--apt-dist-upgrade) aptdistupgrade=1 ; shift 1 ;;
 	--aptmaint)    aptmaint="${2,,}"; shift 2 ;;
@@ -482,6 +488,7 @@ do
 	--redo-customize) redocustomize=1 ; shift 1 ;;
 	--regen-ssh-host-keys) regensshkeys=1  ; shift 1 ;;
 	--restart)     reboot=1      ; shift 1 ;;
+	--run-note)    runnote="$2"  ; shift 2 ;;
 	--runonly)     runonly="${2,,}" ; shift 2 ;;
 	--sdmdir)      sdmdir=$2     ; shift 2 ;;
 	--sdmprep)     fsdmprep=1    ;
@@ -688,6 +695,43 @@ then
     done
 fi
 
+# This should be combined with above. Oh well
+
+if [ "$burnplugins" != "" ]
+then
+    splugins="$burnplugins"
+    burnplugins=""
+    IFS="~" read -a plugs <<< $splugins
+    for p in "${plugs[@]}"
+    do
+	if [ "${p:0:1}" == "@" ]
+	then
+	    pluglist=${p:1:999}
+	    if [ -f "$pluglist" ]
+	    then
+		while read line
+		do
+		    line=$(stripbcline "$line")
+		    if [ "$line" != "" ]
+		    then
+			IFS=":" read -r p pargs <<< "$line"
+			# Strip quotes surrounding the arg list
+			pargs=$(stripquotes "$pargs")
+			[ "$pargs" == "$p" ] && pargs=""      #Really a null argument list
+			[ "$pargs" == "" ] && line=$p || line="${p}:${pargs}"
+			burnplugins=$(appendvalue "$burnplugins" "$line" "~")
+		    fi
+		done < "$pluglist"
+		pluglistlist=$(appendvalue "$pluglistlist" "$pluglist" "~")
+	    else
+		errexit "? Burn Plugin list file '$pluglist' not found"
+	    fi
+	else
+	    burnplugins=$(appendvalue "$burnplugins" "$p" "~")
+	fi
+    done
+fi
+
 checkpluginsx "$plugins" y
 checkpluginsx "$burnplugins" n
 
@@ -762,7 +806,7 @@ then
     echo "Extract script: $extractscript"
 fi
 #
-# Process the command. Actions are burn, customize, mount, runonly, extract logs, and standalone --extend
+# Process the command
 #
 trap "doexit" EXIT
 thishost="$(hostname)"
@@ -937,7 +981,7 @@ else
 
     # Log info
     raspiosver="$(getosinfo VERSION_ID $SDMPT)"
-    loginfo logtoboth "$cmdline" "$dimg"
+    loginfo logtoboth "$cmdline" "$dimg" "" "$runnote"
 
     # Flush accumulated messages
     if [ ${#cmsgs[@]} -gt 0 ]
