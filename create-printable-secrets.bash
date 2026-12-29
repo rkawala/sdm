@@ -4,6 +4,19 @@
 # This script creates those files
 #
 # sudo apt install jq binutils
+#
+# To install qr-backup:
+#   sudo apt update
+#   sudo apt install pipx
+#   python3 -m pipx ensurepath
+#   source ~/.bashrc
+#   git clone https://github.com/za3k/qr-backup.git
+#   cd qr-backup
+#   python3 -m venv env
+#   . env/bin/activate
+#   pip install -r requirements.txt
+#   sudo make install
+#
 
 set -euo pipefail
 
@@ -13,54 +26,26 @@ function errexit() {
 }
 
 function usage() {
-    errexit "Usage: $0 /path/to/key/file/drive /path/to/output/dir"
-}
-
-function newline() {
-    echo >> "$1"
-}
-
-function write_intel_hex() {
-    local infile="$1"
-    local outfile="$2"
-    local tempfile=`mktemp /tmp/cpsXXXXXX`
-
-    objcopy -I binary -O ihex "$infile" $tempfile
-    tr -d '' < $tempfile | sponge $tempfile
-    sed --in-place 's/^://' $tempfile
-    sed --in-place 's/\(..\)/\1 /g' $tempfile
-    cat $tempfile >> "$outfile"
-    rm $tempfile
+    errexit "Usage: $0 /path/to/file-to-back-up /path/to/output/dir"
 }
 
 function make_printable() {
-    local infile="$keydrive/$1"
-    local outfile="$outdir/$1.txt"
-    local kvpairsfile=`mktemp /tmp/kvXXXXXX`
+    local infile_basename="$(basename "$infile")"
+    local outfile="$outdir/$infile_basename.txt"
+    local mod_date=$(stat --printf=%Y "$infile")
+    local mod_date_human=$(stat --printf=%y "$infile")
+    local md5sum=$(md5sum "$infile" | awk '{print $1}')
 
-    jq -c --null-input --arg date $(date +%Y-%m-%d) --arg filename "$1" --arg md5sum $(md5sum $infile | awk '{print $1}') '$ARGS.named' > $kvpairsfile
-    write_intel_hex $kvpairsfile "$outfile"
-    newline "$outfile"
-    newline "$outfile"
-    newline "$outfile"
-    newline "$outfile"
-    write_intel_hex "$infile" "$outfile"
-    rm $kvpairsfile
+    objcopy -I binary -O ihex "$infile" /dev/stdout | jq --raw-input --arg date $mod_date --arg date_human "$mod_date_human" --arg filename "$infile_basename" --arg md5sum $md5sum '$ARGS.named + { contents: [inputs] }' > "$outfile"
 }
 
 [ "$#" -ne 2 ] && usage
-keydrive="$1"
+infile="$1"
 outdir="$2"
-
-if [ `ls -al "$keydrive"/*.lek | wc -l` != 1 ]; then
-    errexit "There should be exactly one LEK file on the keydrive"
-fi
 
 rm -fr "$outdir"
 mkdir -p "$outdir"
 
-make_printable restic-env.sh
-make_printable citadel-s3-user_accessKeys.csv
-make_printable `basename "$keydrive"/*.lek`
+make_printable 
 
 exit 0
