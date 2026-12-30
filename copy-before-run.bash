@@ -1,4 +1,9 @@
 #!/bin/bash                                                                                                                                                               
+topdir_list="\
+	`ls -1 /usr/local/sdm` \
+	copy-before-run.bash \
+	sdm-citadel-* \
+	rk-*"
 
 function copyif() {
     local fl=$1 od=$2
@@ -14,7 +19,7 @@ function copyif() {
                 cp -a $fl $od
             fi
         else
-            echo "Copy $fl to $od"
+            echo "Copy $fl to $od for the first time"
             cp -a $fl $od
         fi
     else
@@ -28,24 +33,13 @@ srcdir="$1"
 [ "$srcdir" == "" ] && echo "? Usage: $0 /path/to/sdm/sources" && exit
 
 mkdir -p /usr/local/sdm/{1piboot,plugins,local-plugins}
-for f in sdm sdm-readparams sdm-apps-example sdm-apt sdm-apt-cacher sdm-cparse sdm-rpcsubs sdm-cryptconfig sdmcryptfs sdm-cportal sdm-customphase sdm-firstboot sdm-logms\
-g sdm-phase0 sdm-phase1 sdm-cmdsubs sdm-spawn sdm-gburn sdm-make-luks-usb-key sdm-add-luks-key sdm-ssh-initramfs sdm-collect-labwc-config completion.sd\
-m sdm-yubi-config \
-copy-before-run.bash sdm-citadel-* rk-*
+for f in $topdir_list
 do
     copyif $srcdir/$f /usr/local/sdm
 done
 
-for f in 1piboot.conf
-do
-    copyif $srcdir/1piboot/$f /usr/local/sdm/1piboot
-done
-
-for f in apps apt-addrepo apt-cacher-ng apt-config apt-file bootconfig btwifiset chrony clockfake cloudinit cmdline copydir copyfile cryptpart cryptroot defer-plugin \
-              disables docker-install dovecot-imap explore extractfs gadgetmode git-clone graphics hotspot imon knockd \
-              L10n labwc logwatch lxde mkdir modattr ndm network parted piapps pistrong postburn postfix quietness \
-              raspiconfig runatboot runscript rxapp samba sdm-plugin-template serial sshd sshhostkey sshkey speedtest swap syncthing system trim-enable \
-              ufw update-alternatives user venv vnc wificonfig wireguard wsdd sdm.phaseops
+plugin_list="$(ls plugins)"
+for f in $plugin_list
 do
     copyif $srcdir/plugins/$f /usr/local/sdm/plugins
 done
