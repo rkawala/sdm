@@ -97,7 +97,7 @@ time unxz -k $img.xz
 chmod 600 $img
 echo ""
 
-echo "--apt-dist-upgrade is turned on"
+echo "--apt-dist-upgrade is turned off"
 echo "--redact is turned off"
 
-time $sudo /usr/local/bin/sdm --customize $img --plugin @$assets/my.plugins --extend --xmb 1024 --restart --regen-ssh-host-keys --showapt --aptcache localhost --apt-dist-upgrade
+time $sudo /usr/local/bin/sdm --customize $img --plugin @$assets/my.plugins --extend --xmb 1024 --restart --regen-ssh-host-keys --showapt --aptcache localhost
